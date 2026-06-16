@@ -36,9 +36,9 @@ services:
       MYSQL_PASSWORD: torneio123
       MYSQL_DATABASE: torneio
     depends_on:
-      db: 
+      db:
         condition: service_healthy
-      redis: 
+      redis:
         condition: service_healthy
 
   # ── Worker persistência + SSE ───────────────────────────────

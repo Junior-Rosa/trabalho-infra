@@ -1,8 +1,12 @@
 FROM node:20-alpine AS builder
 WORKDIR /app
+
 COPY package.json vite.config.js ./
 RUN npm install
+
+COPY index.html ./
 COPY src/ ./src/
+
 RUN npm run build
 
 FROM nginx:alpine
