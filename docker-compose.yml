@@ -36,8 +36,10 @@ services:
       MYSQL_PASSWORD: torneio123
       MYSQL_DATABASE: torneio
     depends_on:
-      db: condition: service_healthy
-      redis: condition: service_healthy
+      db: 
+        condition: service_healthy
+      redis: 
+        condition: service_healthy
 
   # ── Worker persistência + SSE ───────────────────────────────
   worker:
@@ -51,8 +53,10 @@ services:
       MYSQL_PASSWORD: torneio123
       MYSQL_DATABASE: torneio
     depends_on:
-      db: condition: service_healthy
-      redis: condition: service_healthy
+      db: 
+        condition: service_healthy
+      redis: 
+        condition: service_healthy
 
   # ── Dashboard React (Nginx) ─────────────────────────────────
   dashboard:
