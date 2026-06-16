@@ -1,0 +1,69 @@
+version: "3.8"
+
+services:
+
+  # ── Banco de dados MySQL ────────────────────────────────────
+  db:
+    image: mysql:8
+    environment:
+      MYSQL_ROOT_PASSWORD: root123
+      MYSQL_DATABASE: torneio
+      MYSQL_USER: torneio
+      MYSQL_PASSWORD: torneio123
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-ptorneio123"]
+      interval: 10s
+      retries: 5
+
+  # ── Cache e fila Redis ──────────────────────────────────────
+  redis:
+    image: redis:alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+
+  # ── API Flask de registro ───────────────────────────────────
+  api:
+    build: ./api
+    ports:
+      - "5000:5000"
+    environment:
+      REDIS_HOST: redis
+      DB_HOST: db
+      MYSQL_USER: torneio
+      MYSQL_PASSWORD: torneio123
+      MYSQL_DATABASE: torneio
+    depends_on:
+      db: condition: service_healthy
+      redis: condition: service_healthy
+
+  # ── Worker persistência + SSE ───────────────────────────────
+  worker:
+    build: ./worker
+    ports:
+      - "5001:5001"    # expõe SSE para o dashboard
+    environment:
+      REDIS_HOST: redis
+      DB_HOST: db
+      MYSQL_USER: torneio
+      MYSQL_PASSWORD: torneio123
+      MYSQL_DATABASE: torneio
+    depends_on:
+      db: condition: service_healthy
+      redis: condition: service_healthy
+
+  # ── Dashboard React (Nginx) ─────────────────────────────────
+  dashboard:
+    build:
+      context: ./dashboard
+      args:
+        VITE_SSE_URL: http://localhost:5001/sse/ranking
+    ports:
+      - "3000:80"
+    depends_on:
+      - worker
+
+volumes:
+  mysql_data:
