@@ -2,18 +2,17 @@ version: "3.8"
 
 services:
 
-  # ── Banco de dados MySQL ────────────────────────────────────
-  db:
-    image: mysql:8
+  # ── Banco de dados Postgres ─────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
     environment:
-      MYSQL_ROOT_PASSWORD: root123
-      MYSQL_DATABASE: torneio
-      MYSQL_USER: torneio
-      MYSQL_PASSWORD: torneio123
+      POSTGRES_USER: torneio
+      POSTGRES_PASSWORD: torneio123
+      POSTGRES_DB: torneio
     volumes:
-      - mysql_data:/var/lib/mysql
+      - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-ptorneio123"]
+      test: ["CMD", "pg_isready", "-U", "torneio"]
       interval: 10s
       retries: 5
 
@@ -31,12 +30,12 @@ services:
       - "5000:5000"
     environment:
       REDIS_HOST: redis
-      DB_HOST: db
-      MYSQL_USER: torneio
-      MYSQL_PASSWORD: torneio123
-      MYSQL_DATABASE: torneio
+      DB_HOST: postgres
+      POSTGRES_USER: torneio
+      POSTGRES_PASSWORD: torneio123
+      POSTGRES_DB: torneio
     depends_on:
-      db:
+      postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -48,14 +47,14 @@ services:
       - "5001:5001"    # expõe SSE para o dashboard
     environment:
       REDIS_HOST: redis
-      DB_HOST: db
-      MYSQL_USER: torneio
-      MYSQL_PASSWORD: torneio123
-      MYSQL_DATABASE: torneio
+      DB_HOST: postgres
+      POSTGRES_USER: torneio
+      POSTGRES_PASSWORD: torneio123
+      POSTGRES_DB: torneio
     depends_on:
-      db: 
+      postgres:
         condition: service_healthy
-      redis: 
+      redis:
         condition: service_healthy
 
   # ── Dashboard React (Nginx) ─────────────────────────────────
@@ -70,4 +69,4 @@ services:
       - worker
 
 volumes:
-  mysql_data:
+  postgres_data:

@@ -1,0 +1,83 @@
+{
+  "title": "Leaderboard - API e Worker",
+  "uid": "leaderboard-app",
+  "timezone": "browser",
+  "refresh": "10s",
+  "time": { "from": "now-30m", "to": "now" },
+  "schemaVersion": 39,
+  "panels": [
+    {
+      "id": 1,
+      "title": "Requisições HTTP/s por endpoint",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "expr": "sum(rate(api_http_requests_total[1m])) by (endpoint, status)",
+          "legendFormat": "{{endpoint}} [{{status}}]"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Latência p95 da API (s)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(api_http_request_duration_seconds_bucket[5m])) by (le, endpoint))",
+          "legendFormat": "{{endpoint}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Partidas registradas/s",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 8 },
+      "targets": [
+        { "expr": "rate(api_matches_registered_total[1m])", "legendFormat": "matches/s" }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Eventos processados pelo worker/s",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 8 },
+      "targets": [
+        { "expr": "rate(worker_events_processed_total[1m])", "legendFormat": "ok/s" },
+        { "expr": "rate(worker_events_failed_total[1m])", "legendFormat": "falha/s" }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Tamanho da fila match:events",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 8 },
+      "targets": [
+        { "expr": "worker_match_events_queue_length", "legendFormat": "fila (worker)" },
+        { "expr": "api_match_events_queue_length", "legendFormat": "fila (api)" }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Erros de Redis (API) / Eventos com falha (worker)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "targets": [
+        { "expr": "increase(api_redis_errors_total[5m])", "legendFormat": "redis errors (api)" },
+        { "expr": "increase(worker_events_failed_total[5m])", "legendFormat": "eventos com falha (worker)" }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Pods up (API/Worker)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "targets": [
+        { "expr": "count(up{job=~\".*api.*\"} == 1)", "legendFormat": "api up" },
+        { "expr": "count(up{job=~\".*worker.*\"} == 1)", "legendFormat": "worker up" }
+      ]
+    }
+  ]
+}

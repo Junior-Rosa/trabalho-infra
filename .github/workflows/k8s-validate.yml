@@ -1,0 +1,67 @@
+name: Kubernetes manifests validation
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  kubeconform:
+    name: kubeconform (schema + strict)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar kubeconform
+        run: |
+          curl -sL https://github.com/yannh/kubeconform/releases/latest/download/kubeconform-linux-amd64.tar.gz | tar xz
+          sudo mv kubeconform /usr/local/bin/
+
+      - name: Validar manifests contra schema do Kubernetes
+        run: kubeconform -strict -summary -kubernetes-version 1.29.0 k8s/*.yaml
+
+  smoke-test-k3d:
+    name: Deploy real em k3d e smoke test
+    runs-on: ubuntu-latest
+    needs: [kubeconform]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar k3d
+        run: curl -s https://raw.githubusercontent.com/k3d-io/k3d/main/install.sh | bash
+
+      - name: Criar cluster k3d
+        run: k3d cluster create ci --wait --timeout 120s
+
+      - name: Build e import das imagens
+        run: |
+          docker build -t placar-api:latest ./api
+          docker build -t placar-worker:latest ./worker
+          docker build -t placar-dashboard:latest ./dashboard
+          k3d image import placar-api:latest placar-worker:latest placar-dashboard:latest -c ci
+
+      - name: Criar namespace e aplicar manifests
+        run: |
+          kubectl create namespace leaderboard
+          kubectl apply -n leaderboard -f k8s/
+
+      - name: Esperar rollout dos deployments
+        run: |
+          kubectl -n leaderboard rollout status deployment/api --timeout=180s
+          kubectl -n leaderboard rollout status deployment/worker --timeout=180s
+          kubectl -n leaderboard rollout status deployment/dashboard --timeout=180s
+          kubectl -n leaderboard rollout status statefulset/postgres --timeout=180s
+
+      - name: Smoke test via port-forward
+        run: |
+          kubectl -n leaderboard port-forward svc/api 5000:5000 &
+          sleep 5
+          curl -sf http://localhost:5000/health
+          curl -sf -X POST http://localhost:5000/match -H 'Content-Type: application/json' \
+            -d '{"player1":"ana","player2":"bia","winner":"ana"}'
+          curl -sf http://localhost:5000/ranking | grep -q ana
+          curl -sf http://localhost:5000/metrics | grep -q api_matches_registered_total
+
+      - name: Logs em caso de falha
+        if: failure()
+        run: kubectl -n leaderboard get pods -o wide && kubectl -n leaderboard describe pods

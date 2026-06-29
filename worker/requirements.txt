@@ -1,3 +1,4 @@
 redis==5.0.4
-PyMySQL==1.1.1
+psycopg2-binary==2.9.9
 flask==3.0.3
+prometheus-client==0.20.0

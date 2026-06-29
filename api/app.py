@@ -1,7 +1,8 @@
 import os, time, json
 import redis
-import pymysql
-from flask import Flask, request, jsonify
+import psycopg2
+from flask import Flask, request, jsonify, Response
+from prometheus_client import Counter, Histogram, Gauge, generate_latest, CONTENT_TYPE_LATEST
 
 app = Flask(__name__)
 
@@ -10,21 +11,42 @@ r = redis.Redis(
     port=6379, decode_responses=True
 )
 
+# ── Métricas Prometheus ──────────────────────────────────────────
+HTTP_REQUESTS = Counter(
+    'api_http_requests_total', 'Total de requisições HTTP recebidas',
+    ['method', 'endpoint', 'status']
+)
+HTTP_LATENCY = Histogram(
+    'api_http_request_duration_seconds', 'Latência das requisições HTTP',
+    ['endpoint']
+)
+MATCHES_TOTAL = Counter(
+    'api_matches_registered_total', 'Total de partidas registradas'
+)
+REDIS_ERRORS = Counter(
+    'api_redis_errors_total', 'Total de erros de comunicação com Redis'
+)
+QUEUE_LENGTH = Gauge(
+    'api_match_events_queue_length', 'Tamanho atual da fila match:events no Redis'
+)
+
+
 def get_db():
-    return pymysql.connect(
-        host=os.environ.get('DB_HOST', 'db'),
-        user=os.environ.get('MYSQL_USER', 'torneio'),
-        password=os.environ.get('MYSQL_PASSWORD', 'torneio123'),
-        database=os.environ.get('MYSQL_DATABASE', 'torneio'),
-        cursorclass=pymysql.cursors.DictCursor
+    return psycopg2.connect(
+        host=os.environ.get('DB_HOST', 'postgres'),
+        port=os.environ.get('DB_PORT', '5432'),
+        user=os.environ.get('POSTGRES_USER', 'torneio'),
+        password=os.environ.get('POSTGRES_PASSWORD', 'torneio123'),
+        dbname=os.environ.get('POSTGRES_DB', 'torneio')
     )
+
 
 def init_db():
     conn = get_db()
     with conn.cursor() as cur:
         cur.execute("""
             CREATE TABLE IF NOT EXISTS matches (
-                id INT AUTO_INCREMENT PRIMARY KEY,
+                id SERIAL PRIMARY KEY,
                 player1 VARCHAR(50) NOT NULL,
                 player2 VARCHAR(50) NOT NULL,
                 winner  VARCHAR(50),
@@ -41,6 +63,21 @@ def init_db():
             )
         """)
     conn.commit(); conn.close()
+
+
+@app.before_request
+def _start_timer():
+    request._t0 = time.time()
+
+
+@app.after_request
+def _record_metrics(response):
+    endpoint = request.path
+    HTTP_REQUESTS.labels(request.method, endpoint, response.status_code).inc()
+    if hasattr(request, '_t0'):
+        HTTP_LATENCY.labels(endpoint).observe(time.time() - request._t0)
+    return response
+
 
 @app.route('/match', methods=['POST'])
 def register_match():
@@ -61,26 +98,44 @@ def register_match():
         pts = {p1: 1, p2: 1}
 
     # Atualiza Redis Sorted Set atomicamente
-    pipe = r.pipeline()
-    for player, p in pts.items():
-        pipe.zincrby('tournament:scores', p, player)
-    pipe.execute()
+    try:
+        pipe = r.pipeline()
+        for player, p in pts.items():
+            pipe.zincrby('tournament:scores', p, player)
+        pipe.execute()
 
-    # Enfileira evento para o worker persistir no MySQL
-    event = json.dumps({'player1': p1, 'player2': p2,
-                        'winner': winner, 'pts': pts})
-    r.rpush('match:events', event)
+        # Enfileira evento para o worker persistir no Postgres
+        event = json.dumps({'player1': p1, 'player2': p2,
+                            'winner': winner, 'pts': pts})
+        r.rpush('match:events', event)
+        QUEUE_LENGTH.set(r.llen('match:events'))
+    except redis.RedisError:
+        REDIS_ERRORS.inc()
+        return jsonify({'error': 'falha ao acessar redis'}), 503
 
+    MATCHES_TOTAL.inc()
     return jsonify({'status': 'ok', 'points': pts})
+
 
 @app.route('/ranking')
 def ranking():
-    top = r.zrevrange('tournament:scores', 0, -1, withscores=True)
+    try:
+        top = r.zrevrange('tournament:scores', 0, -1, withscores=True)
+    except redis.RedisError:
+        REDIS_ERRORS.inc()
+        return jsonify({'error': 'falha ao acessar redis'}), 503
     return jsonify([{'player': p, 'score': int(s)} for p, s in top])
+
 
 @app.route('/health')
 def health():
     return 'ok'
+
+
+@app.route('/metrics')
+def metrics():
+    return Response(generate_latest(), mimetype=CONTENT_TYPE_LATEST)
+
 
 if __name__ == '__main__':
     time.sleep(5)

@@ -1,3 +1,12 @@
 api/venv
 worker/venv
 dashboard/node_modules
+
+terraform/.terraform
+terraform/*.tfstate
+terraform/*.tfstate.*
+terraform/*.tfplan
+
+__pycache__/
+*.pyc
+.pytest_cache/

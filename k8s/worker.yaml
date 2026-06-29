@@ -12,6 +12,10 @@ spec:
     metadata:
       labels:
         app: worker
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "5001"
+        prometheus.io/path: "/metrics"
     spec:
       containers:
       - name: worker
@@ -23,21 +27,21 @@ spec:
         - name: REDIS_HOST
           value: redis
         - name: DB_HOST
-          value: mysql
-        - name: MYSQL_USER
+          value: postgres
+        - name: POSTGRES_USER
           valueFrom:
             secretKeyRef:
-              name: mysql-secret
+              name: postgres-secret
               key: user
-        - name: MYSQL_PASSWORD
+        - name: POSTGRES_PASSWORD
           valueFrom:
             secretKeyRef:
-              name: mysql-secret
+              name: postgres-secret
               key: password
-        - name: MYSQL_DATABASE
+        - name: POSTGRES_DB
           valueFrom:
             secretKeyRef:
-              name: mysql-secret
+              name: postgres-secret
               key: database
         livenessProbe:
           httpGet:
@@ -52,6 +56,8 @@ kind: Service
 metadata:
   name: worker
   namespace: leaderboard
+  labels:
+    app: worker
 spec:
   selector:
     app: worker

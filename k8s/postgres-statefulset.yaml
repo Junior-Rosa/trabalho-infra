@@ -1,51 +1,51 @@
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
-  name: mysql
+  name: postgres
   namespace: leaderboard
 spec:
-  serviceName: mysql
+  serviceName: postgres
   replicas: 1
   selector:
     matchLabels:
-      app: mysql
+      app: postgres
   template:
     metadata:
       labels:
-        app: mysql
+        app: postgres
     spec:
       containers:
-      - name: mysql
-        image: mysql:8
+      - name: postgres
+        image: postgres:16-alpine
         env:
-        - name: MYSQL_ROOT_PASSWORD
+        - name: POSTGRES_DB
           valueFrom:
             secretKeyRef:
-              name: mysql-secret
-              key: root-password
-        - name: MYSQL_DATABASE
-          valueFrom:
-            secretKeyRef:
-              name: mysql-secret
+              name: postgres-secret
               key: database
-        - name: MYSQL_USER
+        - name: POSTGRES_USER
           valueFrom:
             secretKeyRef:
-              name: mysql-secret
+              name: postgres-secret
               key: user
-        - name: MYSQL_PASSWORD
+        - name: POSTGRES_PASSWORD
           valueFrom:
             secretKeyRef:
-              name: mysql-secret
+              name: postgres-secret
               key: password
         ports:
-        - containerPort: 3306
+        - containerPort: 5432
+        readinessProbe:
+          exec:
+            command: ["pg_isready", "-U", "torneio"]
+          initialDelaySeconds: 5
+          periodSeconds: 5
         volumeMounts:
-        - name: mysql-storage
-          mountPath: /var/lib/mysql
+        - name: postgres-storage
+          mountPath: /var/lib/postgresql/data
   volumeClaimTemplates:       # PVC automático por réplica
   - metadata:
-      name: mysql-storage
+      name: postgres-storage
     spec:
       accessModes: ["ReadWriteOnce"]
       resources:
@@ -55,11 +55,11 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: mysql
+  name: postgres
   namespace: leaderboard
 spec:
   selector:
-    app: mysql
+    app: postgres
   ports:
-  - port: 3306
-    targetPort: 3306
+  - port: 5432
+    targetPort: 5432
